@@ -282,12 +282,32 @@ change again. Consumers pin the integrity hash of the current `stable` version
 
 ### Cutting a release
 
-1. Land the change on `main`.
-2. Fast-forward `stable` to the release commit:
+`main` and `stable` are protected by a repository ruleset: every change
+arrives through a pull request with one approving review (dismissed by a
+new push; the most recent push must be approved by someone other than its
+author), every commit must carry a verified signature, and neither branch
+can be force-pushed or deleted. A direct `git push origin main:stable` is
+refused.
+
+1. Land the change on `main` through a pull request.
+2. Release it to `stable` through a pull request. `stable` cannot take
+   `main`'s history as is (it contains unsigned commits), so the release is
+   one signed commit on top of `stable` whose tree is the tree of the `main`
+   commit being released:
 
    ```bash
-   git push origin main:stable
+   git fetch origin
+   rel=$(git rev-parse origin/main)   # the main commit being released
+   git switch -c "release/${rel:0:8}" origin/stable
+   git read-tree -u --reset "$rel"
+   git commit -S -m "release: main ${rel:0:8}"
+   git diff --stat "$rel" HEAD        # must print nothing
+   git push origin HEAD
    ```
+
+   Open a pull request from that branch into `stable`. The commit message
+   names the `main` commit it releases, so the published content stays
+   traceable to `main`.
 
 3. Recompute the hash and update it in the Quick Start snippet above — and in
    any consuming `.envrc` (e.g. the `blocksense` monorepo):
